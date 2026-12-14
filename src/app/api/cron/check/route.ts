@@ -14,6 +14,15 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     }
   }
-  const result = await runCheck("cron");
-  return NextResponse.json(result);
+  try {
+    const result = await runCheck("cron");
+    return NextResponse.json(result);
+  } catch (e) {
+    // e.g. Turso unreachable: report a handled JSON error (502) so the
+    // external cron sees the failure without an unhandled 500.
+    return NextResponse.json(
+      { error: e instanceof Error ? e.message : String(e) },
+      { status: 502 },
+    );
+  }
 }

@@ -9,7 +9,7 @@ async function cycle() {
   try {
     const r = await runCheck("local-loop");
     console.log(
-      `[${new Date().toISOString()}] check #${r.checkId} tokens=${r.tokensChecked} errors=${r.errors.length} rows=${evidenceCount()} alerts_fired=${r.alertsFired.length}`,
+      `[${new Date().toISOString()}] check #${r.checkId} tokens=${r.tokensChecked} errors=${r.errors.length} rows=${await evidenceCount()} alerts_fired=${r.alertsFired.length}`,
     );
     for (const a of r.alertsFired) {
       console.log(`  ALERT [${a.severity}] ${a.kind}: ${a.message}`);

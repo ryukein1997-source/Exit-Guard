@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
     const { token, citation } = await fetchToken(mint);
     symbol = token.symbol || symbol;
     const top = token.topPools[0];
-    const history = reserveHistory(mint, 500).reverse();
+    const history = (await reserveHistory(mint, 500).catch(() => [])).reverse();
     const reserves = history
       .map((r: any) => r.top_pool_reserve_usd)
       .filter((v: any) => typeof v === "number" && v > 0);
@@ -52,7 +52,7 @@ export async function GET(req: NextRequest) {
     } else if (top) {
       trend = ` Top-pool reserve $${Math.round(top.reserveUsd).toLocaleString()} on ${top.dex}.`;
     }
-    const alert = alertsForMint(mint, 1)[0];
+    const alert = (await alertsForMint(mint, 1).catch(() => []))[0];
     evidenceLine =
       `${trend} ${alert ? `Latest agent alert: ${alert.message} ` : ""}` +
       `Fetched ${citation.fetchedAt} via ${citation.source}.`;

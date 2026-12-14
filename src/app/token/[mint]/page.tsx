@@ -74,11 +74,11 @@ export default async function TokenAutopsy({
     fetchError = e instanceof Error ? e.message : String(e);
   }
   const holders = await fetchTopHolders(mint).catch(() => null);
-  const history = reserveHistory(mint, 500).reverse();
+  const history = (await reserveHistory(mint, 500).catch(() => [])).reverse();
   const points = history
     .filter((r: any) => typeof r.top_pool_reserve_usd === "number" && r.top_pool_reserve_usd > 0)
     .map((r: any) => ({ t: r.fetched_at, v: r.top_pool_reserve_usd }));
-  const alerts = alertsForMint(mint, 10);
+  const alerts = await alertsForMint(mint, 10).catch(() => []);
   const symbol = token?.symbol ?? mint.slice(0, 4);
   const top = token?.topPools[0];
   const balanceNum = balance ? Number(balance) : null;

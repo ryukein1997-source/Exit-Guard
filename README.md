@@ -3,6 +3,9 @@
 Autonomous exit-risk agent for Solana wallets, built for the CoinGecko
 Long Tail AI Agents hackathon (Superteam Earn).
 
+**Live:** https://exit-guard-eight.vercel.app ·
+**Repo:** https://github.com/ryukein1997-source/Exit-Guard
+
 Paste a Solana wallet → the agent compares each holding's **paper value**
 with its **exit-adjusted value** (what a sell would actually return after
 pool slippage at your position size), then **keeps re-checking on a
@@ -61,6 +64,18 @@ alert cites the evidence rows (endpoint + timestamp) behind it.
 ## Evidence store: sqlite → Turso
 
 Local dev uses a sqlite file via `node:sqlite` (`data/evidence.db`).
-Production swaps `src/lib/db.ts` only: same schema (checks / evidence /
-alerts) on Turso/libsql using `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`
-from `.env.example`. No other module touches the store directly.
+Production uses Turso/libsql with the same schema (checks / evidence /
+alerts) when `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` are set
+(see `.env.example`); `src/lib/db.ts` is the only module that touches
+the store. `scripts/seed-turso.ts` copies the locally sampled evidence
+history into Turso so the production ledger starts with the real
+reserve history the agent collected.
+
+## Autonomous loop in production
+
+Vercel Hobby cron is too coarse, so an external scheduler triggers the
+agent: `.github/workflows/evidence-cron.yml` calls
+`GET /api/cron/check` every ~10 minutes with
+`Authorization: Bearer $CRON_SECRET` (repo secret matching the Vercel
+env var). Each cycle re-samples watched pools, appends cited evidence
+rows, and evaluates the alert policy above.

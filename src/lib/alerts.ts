@@ -1,4 +1,4 @@
-import { getDb } from "./db.ts";
+import { dbAll, dbGet, dbRun } from "./db.ts";
 import { cpProceeds, haircutLight } from "./exit-model.ts";
 
 // Alert policy over the agent's self-sampled evidence store.
@@ -56,18 +56,17 @@ function refHaircutPct(reserveMidUsd: number | null): number | null {
   return (1 - proceeds / POLICY.referenceExitUsd) * 100;
 }
 
-function shouldFire(
+async function shouldFire(
   mint: string,
   kind: string,
   severity: "amber" | "red",
   now: number,
-): boolean {
-  const last = getDb()
-    .prepare(
-      `SELECT created_at, severity FROM alerts
-       WHERE mint = ? AND kind = ? ORDER BY id DESC LIMIT 1`,
-    )
-    .get(mint, kind) as any;
+): Promise<boolean> {
+  const last = await dbGet(
+    `SELECT created_at, severity FROM alerts
+     WHERE mint = ? AND kind = ? ORDER BY id DESC LIMIT 1`,
+    [mint, kind],
+  );
   if (!last) return true;
   const age = now - Date.parse(last.created_at);
   if (age >= POLICY.cooldownMs) return true;
@@ -75,21 +74,19 @@ function shouldFire(
   return severity === "red" && last.severity !== "red";
 }
 
-function insertAlert(
+async function insertAlert(
   mint: string,
   symbol: string,
   severity: "amber" | "red",
   kind: string,
   message: string,
   evidence: Record<string, unknown>,
-): FiredAlert {
+): Promise<FiredAlert> {
   const actionUrl = `/api/actions/exit?mint=${mint}&pct=100`;
-  const info = getDb()
-    .prepare(
-      `INSERT INTO alerts (created_at, mint, symbol, severity, kind, message, evidence_json, action_url)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(
+  const info = await dbRun(
+    `INSERT INTO alerts (created_at, mint, symbol, severity, kind, message, evidence_json, action_url)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
       new Date().toISOString(),
       mint,
       symbol,
@@ -98,7 +95,8 @@ function insertAlert(
       message,
       JSON.stringify(evidence),
       actionUrl,
-    );
+    ],
+  );
   return {
     id: Number(info.lastInsertRowid),
     mint,
@@ -110,14 +108,16 @@ function insertAlert(
 }
 
 /** Evaluate policy for one mint against its full sampled history. */
-export function evaluateMint(mint: string, symbol: string): FiredAlert[] {
-  const rows = getDb()
-    .prepare(
-      `SELECT fetched_at, top_pool_reserve_usd, reserve_mid_usd, price_usd,
-              top10_holder_pct, source, endpoint
-       FROM evidence WHERE mint = ? ORDER BY fetched_at ASC`,
-    )
-    .all(mint) as unknown as Row[];
+export async function evaluateMint(
+  mint: string,
+  symbol: string,
+): Promise<FiredAlert[]> {
+  const rows = (await dbAll(
+    `SELECT fetched_at, top_pool_reserve_usd, reserve_mid_usd, price_usd,
+            top10_holder_pct, source, endpoint
+     FROM evidence WHERE mint = ? ORDER BY fetched_at ASC`,
+    [mint],
+  )) as unknown as Row[];
   if (rows.length < 2) return [];
   const now = Date.now();
   const fired: FiredAlert[] = [];
@@ -134,9 +134,9 @@ export function evaluateMint(mint: string, symbol: string): FiredAlert[] {
       100;
     if (dropPct >= POLICY.drainAmberPct) {
       const severity = dropPct >= POLICY.drainRedPct ? "red" : "amber";
-      if (shouldFire(mint, "reserve-drain", severity, now)) {
+      if (await shouldFire(mint, "reserve-drain", severity, now)) {
         fired.push(
-          insertAlert(
+          await insertAlert(
             mint,
             symbol,
             severity,
@@ -176,9 +176,9 @@ export function evaluateMint(mint: string, symbol: string): FiredAlert[] {
     const delta = (last.top10_holder_pct as number) - (first.top10_holder_pct as number);
     if (Math.abs(delta) >= POLICY.holderAmberPts) {
       const severity = Math.abs(delta) >= POLICY.holderRedPts ? "red" : "amber";
-      if (shouldFire(mint, "holder-move", severity, now)) {
+      if (await shouldFire(mint, "holder-move", severity, now)) {
         fired.push(
-          insertAlert(
+          await insertAlert(
             mint,
             symbol,
             severity,
@@ -210,9 +210,9 @@ export function evaluateMint(mint: string, symbol: string): FiredAlert[] {
     if (worsened >= POLICY.haircutAmberPts || crossedRed) {
       const severity =
         worsened >= POLICY.haircutRedPts || crossedRed ? "red" : "amber";
-      if (shouldFire(mint, "haircut-drift", severity, now)) {
+      if (await shouldFire(mint, "haircut-drift", severity, now)) {
         fired.push(
-          insertAlert(
+          await insertAlert(
             mint,
             symbol,
             severity,
@@ -236,26 +236,30 @@ export function evaluateMint(mint: string, symbol: string): FiredAlert[] {
 }
 
 /** Evaluate every mint present in the evidence store. */
-export function evaluateAll(): FiredAlert[] {
-  const mints = getDb()
-    .prepare(`SELECT DISTINCT mint, symbol FROM evidence`)
-    .all() as any[];
-  return mints.flatMap((m) => evaluateMint(m.mint, m.symbol));
+export async function evaluateAll(): Promise<FiredAlert[]> {
+  const mints = await dbAll(`SELECT DISTINCT mint, symbol FROM evidence`);
+  const fired: FiredAlert[] = [];
+  for (const m of mints) {
+    fired.push(...(await evaluateMint(m.mint, m.symbol)));
+  }
+  return fired;
 }
 
-export function recentAlerts(limit = 20): any[] {
-  return getDb()
-    .prepare(`SELECT * FROM alerts ORDER BY id DESC LIMIT ?`)
-    .all(limit) as any[];
+export async function recentAlerts(limit = 20): Promise<any[]> {
+  return dbAll(`SELECT * FROM alerts ORDER BY id DESC LIMIT ?`, [limit]);
 }
 
-export function alertsForMint(mint: string, limit = 10): any[] {
-  return getDb()
-    .prepare(`SELECT * FROM alerts WHERE mint = ? ORDER BY id DESC LIMIT ?`)
-    .all(mint, limit) as any[];
+export async function alertsForMint(
+  mint: string,
+  limit = 10,
+): Promise<any[]> {
+  return dbAll(`SELECT * FROM alerts WHERE mint = ? ORDER BY id DESC LIMIT ?`, [
+    mint,
+    limit,
+  ]);
 }
 
-export function alertCount(): number {
-  const row = getDb().prepare(`SELECT COUNT(*) AS n FROM alerts`).get() as any;
-  return row.n as number;
+export async function alertCount(): Promise<number> {
+  const row = await dbGet(`SELECT COUNT(*) AS n FROM alerts`);
+  return Number(row?.n ?? 0);
 }
