@@ -71,7 +71,7 @@ export default async function TokenAutopsy({
     token = r.token;
     citation = r.citation;
   } catch (e) {
-    fetchError = e instanceof Error ? e.message : String(e);
+    fetchError = "Live token data is unavailable from the provider for this mint right now. Sampled history and alerts below still apply.";
   }
   const holders = await fetchTopHolders(mint).catch(() => null);
   const history = (await reserveHistory(mint, 500).catch(() => [])).reverse();
