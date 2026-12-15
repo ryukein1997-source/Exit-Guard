@@ -18,12 +18,12 @@ endpoint and fetch timestamp.
 Agent alerts fired from the agent's own sampled reserve history (QNTS/LDR
 drains, each cited with endpoint + timestamp):
 
-![ExitGuard home — agent alerts](docs/screenshots/home.png)
+![ExitGuard home — agent alerts](IMG-20261215-WA2232.jpg)
 
 Position autopsy — agent-sampled reserve history, paper vs exit-adjusted
 bands, holder concentration, per-token alert ledger, signable exit:
 
-![QNTS position autopsy](docs/screenshots/autopsy-qnts.png)
+![QNTS position autopsy](IMG-20261215-WA4122.jpg)
 
 ## How CoinGecko API is used
 
