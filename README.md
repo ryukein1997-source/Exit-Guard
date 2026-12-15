@@ -13,6 +13,18 @@ schedule**: reserve drains, whale concentration, and haircut drift trigger
 alerts carrying a signable Jupiter exit. Every figure is cited with its
 endpoint and fetch timestamp.
 
+## Screenshots
+
+Agent alerts fired from the agent's own sampled reserve history (QNTS/LDR
+drains, each cited with endpoint + timestamp):
+
+![ExitGuard home — agent alerts](docs/screenshots/home.png)
+
+Position autopsy — agent-sampled reserve history, paper vs exit-adjusted
+bands, holder concentration, per-token alert ledger, signable exit:
+
+![QNTS position autopsy](docs/screenshots/autopsy-qnts.png)
+
 ## How CoinGecko API is used
 
 - **Wallet balances** (`/onchain/wallets/{address}/balances?networks=solana`,
